@@ -46,7 +46,49 @@ def heading_chunks(page: dict, max_chars: int = 2000) -> list[dict]:
       * Chunk text = breadcrumb + "\\n\\n" + body. Use _chunk() to build the dict.
     """
     # Part 2 — TODO: walk the lines, track the heading path, flush a chunk per section
-    raise NotImplementedError("TODO(Part 2): walk the lines, track the heading path, flush a chunk per section")
+    title = page["title"]
+    chunks: list[dict] = []
+    path: list[tuple[int, str]] = []
+    buf: list[str] = []
+    in_code = False
+
+    def split(body: str) -> list[str]:
+        if len(body) <= max_chars:
+            return [body]
+        pieces, cur = [], ""
+        for para in body.split("\n\n"):
+            if cur and len(cur) + 2 + len(para) > max_chars:
+                pieces.append(cur)
+                cur = para
+            else:
+                cur = f"{cur}\n\n{para}" if cur else para
+        if cur:
+            pieces.append(cur)
+        return pieces
+
+    def flush() -> None:
+        body = "\n".join(buf).strip()
+        buf.clear()
+        if not body:
+            return
+        crumb = " > ".join([title] + [t for _, t in path])
+        for piece in split(body):
+            chunks.append(_chunk(page, len(chunks), crumb, f"{crumb}\n\n{piece}"))
+
+    for line in page["markdown"].splitlines():
+        if _FENCE.match(line):
+            in_code = not in_code
+        m = None if in_code else _HEADING.match(line)
+        if m:
+            flush()
+            level, text = len(m.group(1)), m.group(2).strip()
+            if level > 1:
+                path[:] = [(lv, t) for lv, t in path if lv < level]
+                path.append((level, text))
+            continue
+        buf.append(line)
+    flush()
+    return chunks
 
 
 def _chunk(page: dict, i: int, breadcrumb: str, text: str) -> dict:
